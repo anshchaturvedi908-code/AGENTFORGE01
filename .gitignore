@@ -1,5 +1,17 @@
 .env
+.env.*
 .venv/
+venv/
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.pytest_cache/
 *.db
+*.db-journal
+*.sqlite
+*.sqlite3
+audit_log.json
+uploads/
+.DS_Store
+.vscode/
