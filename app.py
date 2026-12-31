@@ -584,8 +584,13 @@ def _render_tab3_evaluation() -> None:
     with c_left:
         st.markdown("#### Epistemic Status Breakdown")
         breakdown = sc.get("status_breakdown", {})
-        if breakdown:
+    if breakdown:
+        try:
             st.bar_chart(pd.DataFrame.from_dict(breakdown, orient="index", columns=["Claims"]))
+        except (ImportError, OSError):
+            total = max(1, sum(breakdown.values()))
+            for label, count in breakdown.items():
+                st.progress(count / total, text=f"{label}: {count} claim(s)")
     with c_right:
         st.markdown("#### Loop & Source Telemetry")
         st.json(
