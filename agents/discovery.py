@@ -10,19 +10,42 @@ from tools.academic_search import search_arxiv
 from tools.pdf_parser import parse_pdf
 
 # In-memory handoff from Discovery -> Extraction so state.py stays lightweight & frozen.
+# In-memory handoff from Discovery -> Extraction so state.py stays lightweight & frozen.
 RAW_CONTENT_CACHE: dict[str, dict] = {}
+_ALLOCATED_SOURCE_IDS: set[str] = set()
+_ALLOCATED_URLS: set[str] = set()
 _ID_LOCK = threading.Lock()
 
 
-def _next_source_id(existing_ids: set[str]) -> str:
-    """Thread-safe generator for sequential source IDs: S1, S2, S3..."""
+def reset_discovery_runtime() -> None:
+    """Clears in-memory caches at the start of a new research run (iteration_count == 0)."""
     with _ID_LOCK:
-        num = len(existing_ids) + 1
-        while f"S{num}" in existing_ids:
+        RAW_CONTENT_CACHE.clear()
+        _ALLOCATED_SOURCE_IDS.clear()
+        _ALLOCATED_URLS.clear()
+
+
+def _next_source_id(existing_ids: set[str]) -> str:
+    """Thread-safe generator for sequential source IDs across parallel Send workers."""
+    with _ID_LOCK:
+        used = _ALLOCATED_SOURCE_IDS | existing_ids
+        num = len(used) + 1
+        while f"S{num}" in used:
             num += 1
         sid = f"S{num}"
+        _ALLOCATED_SOURCE_IDS.add(sid)
         existing_ids.add(sid)
         return sid
+
+
+def _claim_url(url: str, seen_urls: set[str]) -> bool:
+    """Thread-safe URL deduplication across parallel Send workers. Returns True if newly claimed."""
+    with _ID_LOCK:
+        if not url or url in seen_urls or url in _ALLOCATED_URLS:
+            return False
+        seen_urls.add(url)
+        _ALLOCATED_URLS.add(url)
+        return True
 
 
 def _broaden_query(question: str) -> str:
@@ -58,10 +81,8 @@ def _register_hits(
         if hit.get("fetch_status") != "ok":
             continue
         url = hit.get("url_or_path", "")
-        if not url or url in seen_urls:
+        if not _claim_url(url, seen_urls):
             continue
-
-        seen_urls.add(url)
         sid = _next_source_id(existing_ids)
         records.append(
             SourceRecord(

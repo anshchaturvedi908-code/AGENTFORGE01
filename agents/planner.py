@@ -4,6 +4,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from config import FAST_MODEL
 from state import ResearchState, SubQuestion
+from agents.discovery import reset_discovery_runtime
 
 
 class PlannerOutput(BaseModel):
@@ -85,6 +86,7 @@ def run_planner(state: ResearchState) -> dict:
         }
 
     # --- INITIAL PLAN MODE (iteration_count == 0) ---
+    reset_discovery_runtime()
     prompt = (
         "You are a Research Planner agent. Break the user's research question into 3 to 5 "
         "focused, non-overlapping sub-questions.\n"
